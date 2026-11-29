@@ -226,6 +226,22 @@ body {
     opacity: 0.6;
 }
 
+.home-button
+{
+    display: inline-block;
+    padding: 10px 20px;
+    background-color: #6c63ff;
+    color: white;
+    text-decoration: none;
+    border-radius: 5px;
+    margin-left: 10px;
+}
+
+.home-button:hover
+{
+    background-color: #5548e0;
+}
+
 /* Make keyboard focus visible and keep helper labels available to screen readers. */
 .toolbar :focus-visible,
 .entry-footer button:focus-visible {

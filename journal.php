@@ -1,4 +1,5 @@
 <?php
+/*
 session_start();
 require_once __DIR__ . '/database.php';
 
@@ -20,7 +21,7 @@ if (!isset($_SESSION['user_id'])) {
     header('Location: sign_in.php');
     exit;
 }
-*/
+
 
 if (isset($_GET['action'])) {
     $action = $_GET['action'];
@@ -85,7 +86,45 @@ if (isset($_GET['action'])) {
         error_log('Digi-Pet journal database error: ' . $error->getMessage());
         sendJson(['error' => 'Could not connect to or save in the journal database.'], 500);
     }
+}*/
+?>
+
+<?php
+
+// Connect to database
+include("db_connect.php");
+
+// Message shown after save
+$message = "";
+
+// Run when Save Entry button is clicked
+if ($_SERVER["REQUEST_METHOD"] == "POST")
+{
+    // Get the journal entry
+    $entry = $_POST["journal_entry"];
+
+    // Make sure it isn't empty
+    if (empty($entry))
+    {
+        $message = "Please write something before saving.";
+    }
+    else
+    {
+        // Save entry into database
+        $sql = "INSERT INTO journal_entries (entry_content)
+                VALUES ('$entry')";
+
+        if (mysqli_query($conn, $sql))
+        {
+            $message = "Journal entry saved successfully!";
+        }
+        else
+        {
+            $message = "Error saving entry.";
+        }
+    }
 }
+
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -143,7 +182,7 @@ if (isset($_GET['action'])) {
                 <input id="image-input" type="file" accept="image/*" multiple hidden>
             </div>
 
-            <!-- Contenteditable supports formatted text and inserted images. -->
+            <!-- Content is editable and supports formatted text and inserted images. -->
             <div
                 id="journal-editor"
                 class="journal-editor"
@@ -161,6 +200,11 @@ if (isset($_GET['action'])) {
             <footer class="entry-footer">
                 <p id="save-status" class="save-status" role="status" aria-live="polite"></p>
                 <button id="save-entry" class="save-button" type="button" disabled>Save entry</button>
+                
+                <!-- return home button -->
+                <a href="home.php" class="home-button">
+                Return Home
+                </a>
             </footer>
         </section>
     </main>

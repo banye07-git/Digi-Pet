@@ -10,5 +10,10 @@
 <body>
     <h1>Chrome Dino Game</h1>
     <canvas id="board"></canvas>
+
+    <!-- return home button -->
+    <a href="home.php">
+        <button type="button">Return Home</button>
+    </a>
 </body>
 </html>

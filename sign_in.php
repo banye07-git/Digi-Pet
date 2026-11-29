@@ -50,6 +50,48 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 }
 */ ?>
 
+
+<?php
+
+// Include database connection
+include("db_connect.php");
+
+// Process form when submitted
+if ($_SERVER["REQUEST_METHOD"] == "POST")
+{
+    $username = trim($_POST["username"]);
+    $email = trim($_POST["email"]);
+    $password = $_POST["password"];
+    $confirmPassword = $_POST["confirm_password"];
+
+    // Check if passwords match
+    if ($password != $confirmPassword)
+    {
+        die("Passwords do not match.");
+    }
+
+    // Encrypt password
+    $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
+
+    // Insert user into database
+    $sql = "INSERT INTO users (username, email, password)
+            VALUES ('$username', '$email', '$hashedPassword')";
+
+    if (mysqli_query($conn, $sql))
+{
+    // Redirect user to home page
+    header("Location: home.php");
+    exit();
+}
+else
+{
+    echo "<p>Error: " . mysqli_error($conn) . "</p>";
+}
+
+    mysqli_close($conn);
+}
+?>
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
