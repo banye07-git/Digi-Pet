@@ -1,114 +1,75 @@
-<?php /*
+<?php
+// Start a session so the new account can stay signed in after registration.
 session_start();
+
+// Load the database connection and users-table helper.
 require_once __DIR__ . '/auth.php';
 
 $errorMessage = '';
 $username = '';
 $email = '';
 
+// Process the form after the user presses the Sign Up button.
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
-    if (!isValidAuthCsrfToken($_POST['csrf_token'] ?? null)) {
-        $errorMessage = 'Your session expired. Refresh the page and try again.';
+    $submittedUsername = $_POST['username'] ?? '';
+    $submittedEmail = $_POST['email'] ?? '';
+    $password = $_POST['password'] ?? '';
+    $confirmPassword = $_POST['confirm_password'] ?? '';
+
+    // Make sure every required field was submitted as text.
+    if (
+        !is_string($submittedUsername)
+        || !is_string($submittedEmail)
+        || !is_string($password)
+        || !is_string($confirmPassword)
+    ) {
+        $errorMessage = 'Enter valid information in all fields.';
     } else {
-        $submittedUsername = $_POST['username'] ?? null;
-        $submittedEmail = $_POST['email'] ?? null;
-        $password = $_POST['password'] ?? null;
-        $confirmPassword = $_POST['confirm_password'] ?? null;
+        $username = trim($submittedUsername);
+        $email = trim($submittedEmail);
 
-        if (
-            !is_string($submittedUsername)
-            || !is_string($submittedEmail)
-            || !is_string($password)
-            || !is_string($confirmPassword)
-        ) {
-            $errorMessage = 'Enter valid information in all fields.';
+        if (!preg_match('/\A[A-Za-z0-9_.-]{3,50}\z/', $username)) {
+            $errorMessage = 'Username must be 3-50 characters using letters, numbers, dots, dashes, or underscores.';
+        } elseif (strlen($email) > 254 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $errorMessage = 'Enter a valid email address.';
+        } elseif (strlen($password) < 8 || strlen($password) > 72) {
+            $errorMessage = 'Password must be between 8 and 72 characters.';
+        } elseif ($password !== $confirmPassword) {
+            $errorMessage = 'The passwords do not match.';
         } else {
-            $username = trim($submittedUsername);
-            $email = trim($submittedEmail);
+            try {
+                // Save the account with a prepared query and a one-way password hash.
+                $database = getUsersDatabase();
+                $statement = $database->prepare(
+                    'INSERT INTO users (username, email, password)
+                     VALUES (:username, :email, :password)'
+                );
+                $statement->execute([
+                    'username' => $username,
+                    'email' => $email,
+                    'password' => password_hash($password, PASSWORD_DEFAULT),
+                ]);
 
-            if (!preg_match('/\A[A-Za-z0-9_.-]{3,50}\z/', $username)) {
-                $errorMessage = 'Username must be 3-50 characters using letters, numbers, dots, dashes, or underscores.';
-            } elseif (strlen($email) > 254 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-                $errorMessage = 'Enter a valid email address.';
-            } elseif (strlen($password) < 8 || strlen($password) > 72) {
-                $errorMessage = 'Password must be between 8 and 72 characters.';
-            } elseif (!hash_equals($password, $confirmPassword)) {
-                $errorMessage = 'The passwords do not match.';
-            } else {
-                try {
-                    $database = getUsersDatabase();
-                    $statement = $database->prepare(
-                        'INSERT INTO users (username, email, password_hash)
-                         VALUES (:username, :email, :password_hash)'
-                    );
-                    $statement->execute([
-                        'username' => $username,
-                        'email' => $email,
-                        'password_hash' => password_hash($password, PASSWORD_DEFAULT),
-                    ]);
-
-                    header('Location: sign_in.php?registered=1');
-                    exit;
-                } catch (RuntimeException $error) {
+                // Sign the new user in and send them to the homepage.
+                session_regenerate_id(true);
+                $_SESSION['user_id'] = (int) $database->lastInsertId();
+                $_SESSION['username'] = $username;
+                header('Location: home.php');
+                exit;
+            } catch (PDOException $error) {
+                if ($error->getCode() === '23000') {
+                    $errorMessage = 'That username or email is already registered.';
+                } else {
+                    error_log('Digi-Pet sign-up database error: ' . $error->getMessage());
                     $errorMessage = 'Sign-up is temporarily unavailable. Please try again later.';
-                } catch (PDOException $error) {
-                    if ($error->getCode() === '23000') {
-                        $errorMessage = 'That username or email is already registered.';
-                    } else {
-                        error_log('Digi-Pet sign-up database error: ' . $error->getMessage());
-                        $errorMessage = 'Sign-up is temporarily unavailable. Please try again later.';
-                    }
                 }
+            } catch (RuntimeException $error) {
+                $errorMessage = 'Sign-up is temporarily unavailable. Please try again later.';
             }
         }
     }
 }
-*/ ?>
-
-<?php
-
-include("db_connect.php");
-
-// Run only when form is submitted
-if ($_SERVER["REQUEST_METHOD"] == "POST")
-{
-    $username = trim($_POST["username"]);
-    $email = trim($_POST["email"]);
-    $password = $_POST["password"];
-    $confirmPassword = $_POST["confirm_password"];
-
-    // Basic validation
-    if (empty($username) || empty($email) || empty($password))
-    {
-        die("All fields are required.");
-    }
-
-    // Verify passwords match
-    if ($password != $confirmPassword)
-    {
-        die("Passwords do not match.");
-    }
-
-    // Encrypt password
-    $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
-
-    // Save user to database
-    $sql = "INSERT INTO users (username, email, password)
-            VALUES ('$username', '$email', '$hashedPassword')";
-
-    if (mysqli_query($conn, $sql))
-    {
-        // Redirect to home page
-        header("Location: home.php");
-        exit();
-    }
-    else
-    {
-        echo "Error: " . mysqli_error($conn);
-    }
-
-    mysqli_close($conn);
-}
+//copilot was used to establish the database connection.
 ?>
 
 <!DOCTYPE html>
@@ -121,10 +82,12 @@ if ($_SERVER["REQUEST_METHOD"] == "POST")
 </head>
 <body>
     <main id="Login">
-        <form onsubmit="return false;">
+        <form method="post" action="sign_up.php">
             <h1>Create an account</h1>
             <p class="intro">Sign up for your Digi-Pet account.</p>
-            <p class="form-message info" role="status">Sign-up is temporarily disabled.</p>
+            <?php if ($errorMessage !== ''): ?>
+                <p class="form-message error" role="alert"><?= htmlspecialchars($errorMessage, ENT_QUOTES, 'UTF-8') ?></p>
+            <?php endif; ?>
 
             <div>
                 <label for="username">Username</label>
@@ -134,6 +97,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST")
                     name="username"
                     minlength="3"
                     maxlength="50"
+                    value="<?= htmlspecialchars($username, ENT_QUOTES, 'UTF-8') ?>"
                     pattern="[A-Za-z0-9_.-]{3,50}"
                     autocomplete="username"
                     required
@@ -147,6 +111,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST")
                     id="email"
                     name="email"
                     maxlength="254"
+                    value="<?= htmlspecialchars($email, ENT_QUOTES, 'UTF-8') ?>"
                     autocomplete="email"
                     required
                 >

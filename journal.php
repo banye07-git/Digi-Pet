@@ -1,38 +1,34 @@
 <?php
-/*
+// Start a browser session so this visitor can have a separate journal entry.
 session_start();
+
+// Load the helper that connects to the MySQL database.
 require_once __DIR__ . '/database.php';
 
-// Return JSON responses for editor requests without rendering the journal page.
+// Send a JSON response and stop before the page's HTML is printed.
 function sendJson($data, $statusCode = 200)
 {
+    // Set the HTTP status and tell the browser the response contains JSON.
     http_response_code($statusCode);
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode($data);
     exit;
 }
 
-/*
-if (!isset($_SESSION['user_id'])) {
-    if (isset($_GET['action'])) {
-        sendJson(['error' => 'Sign in is required.'], 401);
-    }
-
-    header('Location: sign_in.php');
-    exit;
-}
-
-
+// journal.js uses ?action=load to get the entry and ?action=save to store it.
 if (isset($_GET['action'])) {
     $action = $_GET['action'];
+
+    // Only allow the two actions used by the journal editor.
     if (!in_array($action, ['load', 'save'], true)) {
         sendJson(['error' => 'Unknown journal action.'], 404);
     }
 
     try {
+        // Connect to MySQL and create the table if it does not exist yet.
         $database = connectDatabase();
 
-        // Create the session-scoped entry table the first time the endpoint is used.
+        // Store one entry per browser session, plus the time it was last changed.
         $database->exec(
             'CREATE TABLE IF NOT EXISTS journal_entries (
                 session_id CHAR(64) NOT NULL PRIMARY KEY,
@@ -42,89 +38,57 @@ if (isset($_GET['action'])) {
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'
         );
 
-        // Each PHP browser session gets its own entry without storing its raw session ID.
-        $ownerId = hash('sha256', session_id());
+        // Hash the session ID so the raw ID is not stored in the database.
+        $sessionId = hash('sha256', session_id());
 
+        // For a load request, look up this visitor's saved entry.
         if ($action === 'load' && $_SERVER['REQUEST_METHOD'] === 'GET') {
             $statement = $database->prepare(
                 'SELECT content FROM journal_entries WHERE session_id = :session_id'
             );
-            $statement->execute(['session_id' => $ownerId]);
+            $statement->execute(['session_id' => $sessionId]);
             $entry = $statement->fetch();
             sendJson(['content' => $entry ? $entry['content'] : '']);
         }
 
-        // Save or update the entry for this session, rejecting overly large entries.
+        // For a save request, read the entry sent by journal.js as JSON.
         if ($action === 'save' && $_SERVER['REQUEST_METHOD'] === 'POST') {
             $request = json_decode(file_get_contents('php://input'), true);
+
+            // Make sure the request contains text before saving it.
             if (!is_array($request) || !isset($request['content']) || !is_string($request['content'])) {
                 sendJson(['error' => 'A journal entry is required.'], 400);
             }
+
+            // Reject entries larger than 5 MB.
             if (strlen($request['content']) > 5 * 1024 * 1024) {
                 sendJson(['error' => 'The journal entry is too large to save.'], 413);
             }
 
-            //insert a new row in the database table or update the existing row for this session ID.
+            // Insert a new entry or update the existing one for this session.
             $statement = $database->prepare(
                 'INSERT INTO journal_entries (session_id, content)
                  VALUES (:session_id, :content)
                  ON DUPLICATE KEY UPDATE content = VALUES(content), updated_at = CURRENT_TIMESTAMP'
             );
-
-            // Execute the statement with the session ID and content from the request.
             $statement->execute([
-                'session_id' => $ownerId,
+                'session_id' => $sessionId,
                 'content' => $request['content'],
             ]);
             sendJson(['saved' => true]);
         }
 
+        // The load and save actions require GET and POST, respectively.
         sendJson(['error' => 'Method not allowed.'], 405);
-    } catch (RuntimeException $error) {
-        sendJson(['error' => 'Journal database is not available.'], 500);
     } catch (PDOException $error) {
+        // Log the technical database error, but send a simple message to the page.
         error_log('Digi-Pet journal database error: ' . $error->getMessage());
         sendJson(['error' => 'Could not connect to or save in the journal database.'], 500);
-    }
-}*/
-?>
-
-<?php
-
-// Connect to database
-include("db_connect.php");
-
-// Message shown after save
-$message = "";
-
-// Run when Save Entry button is clicked
-if ($_SERVER["REQUEST_METHOD"] == "POST")
-{
-    // Get the journal entry
-    $entry = $_POST["journal_entry"];
-
-    // Make sure it isn't empty
-    if (empty($entry))
-    {
-        $message = "Please write something before saving.";
-    }
-    else
-    {
-        // Save entry into database
-        $sql = "INSERT INTO journal_entries (entry_content)
-                VALUES ('$entry')";
-
-        if (mysqli_query($conn, $sql))
-        {
-            $message = "Journal entry saved successfully!";
-        }
-        else
-        {
-            $message = "Error saving entry.";
-        }
+    } catch (RuntimeException $error) {
+        sendJson(['error' => 'Journal database is not available.'], 500);
     }
 }
-
+//copilot was used to establish the database connection and journal entry saving/loading functionality.
 ?>
 <!DOCTYPE html>
 <html lang="en">

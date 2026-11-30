@@ -32,7 +32,7 @@ function connectDatabase(): PDO
         $databaseName = getenv('DB_NAME');
     }
     if ($databaseName === false || $databaseName === '') {
-        $databaseName = 'block';
+        $databaseName = 'world';
     }
 
     try {

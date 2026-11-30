@@ -1,7 +1,7 @@
 <?php
-/*
 require_once __DIR__ . '/database.php';
 
+// Connect to MySQL and create the users table if this is a new installation.
 function getUsersDatabase(): PDO
 {
     $database = connectDatabase();
@@ -12,7 +12,7 @@ function getUsersDatabase(): PDO
                 id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
                 username VARCHAR(50) NOT NULL,
                 email VARCHAR(254) NOT NULL,
-                password_hash VARCHAR(255) NOT NULL,
+                password VARCHAR(255) NOT NULL,
                 created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 UNIQUE KEY uq_users_username (username),
                 UNIQUE KEY uq_users_email (email)
@@ -25,20 +25,3 @@ function getUsersDatabase(): PDO
 
     return $database;
 }
-
-function getAuthCsrfToken(): string
-{
-    if (!isset($_SESSION['auth_csrf_token'])) {
-        $_SESSION['auth_csrf_token'] = bin2hex(random_bytes(32));
-    }
-
-    return $_SESSION['auth_csrf_token'];
-}
-
-function isValidAuthCsrfToken($token): bool
-{
-    return is_string($token)
-        && isset($_SESSION['auth_csrf_token'])
-        && hash_equals($_SESSION['auth_csrf_token'], $token);
-}
-*/
