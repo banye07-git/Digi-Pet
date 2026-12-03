@@ -2,8 +2,8 @@
 // Start a browser session so this visitor can have a separate journal entry.
 session_start();
 
-// Load the helper that connects to the MySQL database.
-require_once __DIR__ . '/database.php';
+// Load the users table helper so journal entries can reference signed-in accounts.
+require_once __DIR__ . '/auth.php';
 
 // Send a JSON response and stop before the page's HTML is printed.
 function sendJson($data, $statusCode = 200)
@@ -19,34 +19,77 @@ function sendJson($data, $statusCode = 200)
 if (isset($_GET['action'])) {
     $action = $_GET['action'];
 
+    $userId = (int) ($_SESSION['user_id'] ?? 0);
+    if ($userId <= 0) {
+        sendJson(['error' => 'Sign in to access your journal.'], 401);
+    }
+
     // Only allow the two actions used by the journal editor.
     if (!in_array($action, ['load', 'save'], true)) {
         sendJson(['error' => 'Unknown journal action.'], 404);
     }
 
     try {
-        // Connect to MySQL and create the table if it does not exist yet.
-        $database = connectDatabase();
+        // Connect to MySQL and create the account table if it does not exist yet.
+        $database = getUsersDatabase();
 
-        // Store one entry per browser session, plus the time it was last changed.
+        // Associate each journal entry with its account.
         $database->exec(
             'CREATE TABLE IF NOT EXISTS journal_entries (
                 session_id CHAR(64) NOT NULL PRIMARY KEY,
+                user_id BIGINT UNSIGNED NULL,
                 content LONGTEXT NOT NULL,
                 updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-                    ON UPDATE CURRENT_TIMESTAMP
+                    ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uq_journal_entries_user_id (user_id),
+                CONSTRAINT fk_journal_entries_user_id
+                    FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'
         );
 
-        // Hash the session ID so the raw ID is not stored in the database.
-        $sessionId = hash('sha256', session_id());
+        // Add account linkage to tables created by older versions of the journal.
+        $userIdColumn = $database->query(
+            "SHOW COLUMNS FROM journal_entries LIKE 'user_id'"
+        )->fetch();
+        if (!$userIdColumn) {
+            $database->exec(
+                'ALTER TABLE journal_entries ADD COLUMN user_id BIGINT UNSIGNED NULL'
+            );
+        }
 
-        // For a load request, look up this visitor's saved entry.
+        $userIdIndex = $database->query(
+            "SHOW INDEX FROM journal_entries WHERE Key_name = 'uq_journal_entries_user_id'"
+        )->fetch();
+        if (!$userIdIndex) {
+            $database->exec(
+                'CREATE UNIQUE INDEX uq_journal_entries_user_id ON journal_entries (user_id)'
+            );
+        }
+
+        $foreignKey = $database->prepare(
+            'SELECT 1 FROM information_schema.KEY_COLUMN_USAGE
+             WHERE CONSTRAINT_SCHEMA = DATABASE()
+               AND TABLE_NAME = :table_name
+               AND CONSTRAINT_NAME = :constraint_name'
+        );
+        $foreignKey->execute([
+            'table_name' => 'journal_entries',
+            'constraint_name' => 'fk_journal_entries_user_id',
+        ]);
+        if (!$foreignKey->fetch()) {
+            $database->exec(
+                'ALTER TABLE journal_entries
+                 ADD CONSTRAINT fk_journal_entries_user_id
+                 FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE'
+            );
+        }
+
+        // For a load request, look up the signed-in user's saved entry.
         if ($action === 'load' && $_SERVER['REQUEST_METHOD'] === 'GET') {
             $statement = $database->prepare(
-                'SELECT content FROM journal_entries WHERE session_id = :session_id'
+                'SELECT content FROM journal_entries WHERE user_id = :user_id'
             );
-            $statement->execute(['session_id' => $sessionId]);
+            $statement->execute(['user_id' => $userId]);
             $entry = $statement->fetch();
             sendJson(['content' => $entry ? $entry['content'] : '']);
         }
@@ -65,14 +108,15 @@ if (isset($_GET['action'])) {
                 sendJson(['error' => 'The journal entry is too large to save.'], 413);
             }
 
-            // Insert a new entry or update the existing one for this session.
+            // Use an account-derived key and update the user's existing entry.
             $statement = $database->prepare(
-                'INSERT INTO journal_entries (session_id, content)
-                 VALUES (:session_id, :content)
+                'INSERT INTO journal_entries (session_id, user_id, content)
+                 VALUES (:session_id, :user_id, :content)
                  ON DUPLICATE KEY UPDATE content = VALUES(content), updated_at = CURRENT_TIMESTAMP'
             );
             $statement->execute([
-                'session_id' => $sessionId,
+                'session_id' => hash('sha256', 'user:' . $userId),
+                'user_id' => $userId,
                 'content' => $request['content'],
             ]);
             sendJson(['saved' => true]);
@@ -87,6 +131,12 @@ if (isset($_GET['action'])) {
     } catch (RuntimeException $error) {
         sendJson(['error' => 'Journal database is not available.'], 500);
     }
+}
+
+// Keep the journal page itself available only to signed-in users.
+if ((int) ($_SESSION['user_id'] ?? 0) <= 0) {
+    header('Location: sign_in.php');
+    exit;
 }
 //copilot was used to establish the database connection and journal entry saving/loading functionality.
 ?>

@@ -3,11 +3,11 @@ school project
 
 ## MySQL setup
 
-The journal page creates its `journal_entries` table automatically. The
-configured MySQL account needs permission to create tables and to select,
-insert, and update rows. Sign-in and sign-up authentication are temporarily
-commented out; those pages are currently display-only and do not submit
-credentials.
+The sign-in and sign-up pages create the `users` table automatically. The
+journal page creates the `journal_entries` table and links each entry to its
+signed-in user. Existing session-based entries are preserved but remain
+unassigned to an account. The configured MySQL account needs permission to
+create and alter tables and to select, insert, and update rows.
 
 Create the database if it does not exist:
 
@@ -27,6 +27,6 @@ php -S localhost:8000
 ```
 
 Open `http://localhost:8000/sign_in.php` or `http://localhost:8000/signup.php`
-to view the sign-in and sign-up forms. The journal remains available at
-`http://localhost:8000/journal.php` and uses MySQL for entries. Do not put
+to sign in or create an account. The journal at
+`http://localhost:8000/journal.php` requires a signed-in account. Do not put
 database credentials in the source code or commit them to the repository.
