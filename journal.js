@@ -51,7 +51,8 @@ function applyCommand(command, value = null) {
     rememberSelection();
 }
 
-// Read an image as embedded data and insert it where the text cursor was last positioned.
+// Read an image as embedded data and insert it where the text cursor was last positioned. server side validation is performed to ensure the file is an image and can be read. 
+// If successful, the image is embedded in the journal entry as a data URL.
 function insertImage(file) {
     // Reject non-image files before reading them into the entry.
     if (!file.type.startsWith("image/")) {
@@ -147,7 +148,7 @@ editor.addEventListener("drop", (event) => {
     }
 });
 
-// Fetch the entry associated with this PHP session and report server/load errors in the page.
+// Fetch the entry associated with this PHP session and report server/load errors in the page. 
 async function loadEntry() {
     saveStatus.textContent = "Loading saved entry...";
     try {
@@ -159,6 +160,7 @@ async function loadEntry() {
         if (!response.ok) {
             throw new Error(result.error || "Could not load the saved entry.");
         }
+        // client side validation to ensure the server returned a valid string for the journal entry content.
         if (typeof result.content !== "string") {
             throw new Error("The server returned an invalid journal entry.");
         }

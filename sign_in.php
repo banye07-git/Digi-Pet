@@ -8,7 +8,9 @@ require_once __DIR__ . '/auth.php';
 $errorMessage = '';
 $username = '';
 
-// Process the form after the user presses the Sign In button.
+// Process the form after the user presses the Sign In button. Server side validation is performed to ensure the username and password are valid strings and not empty. 
+// The database is queried for the username, and if found, the password is verified against the stored hash. If successful, the user is signed in and redirected to the homepage. 
+// If any errors occur, appropriate error messages are set for display.
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     $submittedUsername = $_POST['username'] ?? '';
     $password = $_POST['password'] ?? '';
@@ -71,7 +73,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 <p class="form-message error" role="alert"><?= htmlspecialchars($errorMessage, ENT_QUOTES, 'UTF-8') ?></p>
             <?php endif; ?>
 
-            <div>
+            <div> <!-- client side validation for username and password fields -->
                 <label for="username">Username</label>
                 <input
                     type="text"

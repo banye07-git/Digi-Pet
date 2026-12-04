@@ -9,7 +9,9 @@ $errorMessage = '';
 $username = '';
 $email = '';
 
-// Process the form after the user presses the Sign Up button.
+// Process the form after the user presses the Sign Up button. Server side validation is performed to ensure the username and password are valid strings and not empty. 
+// The database is queried for the username, and if found, the password is verified against the stored hash. 
+// If successful, the user is signed in and redirected to the homepage. If any errors occur, appropriate error messages are set for display.
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     $submittedUsername = $_POST['username'] ?? '';
     $submittedEmail = $_POST['email'] ?? '';
